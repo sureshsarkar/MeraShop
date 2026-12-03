@@ -1,9 +1,12 @@
 import {
-  CONJUNCTIONS, CURRENCY_WORDS, DECIMAL_UNITS, DELETE_WORDS, EDIT_WORDS, FILLER_PHRASES, FILLER_WORDS, PRICE_WORDS,
-  MULTIPLIERS, QUARTER_KG_WORDS, RATE_WORDS, UNIT_DIMENSIONS, UNIT_LABELS, UNIT_WORDS,
+  CONJUNCTIONS, CURRENCY_WORDS, DECIMAL_UNITS, DELETE_WORDS, EACH_WORDS, EDIT_WORDS, FILLER_PHRASES, FILLER_WORDS, PRICE_WORDS,
+  MULTIPLIERS, QUARTER_KG_WORDS, RATE_WORDS, UNIT_LABELS, UNIT_WORDS,
 } from './lexicon.js';
 import { normalizeDigits, readNumber } from './numbers.js';
 import { buildIndex, matchName } from './matcher.js';
+import { convertQuantity, rateTotalPaise, round3 } from './units.js';
+
+export { convertQuantity };
 
 // Turns text such as
 //   "आटा 5 किलो 445 रुपये, आलू 3 किलो 40 रुपये, एक पैकेट चीनी 75 रुपये।"
@@ -12,13 +15,13 @@ import { buildIndex, matchName } from './matcher.js';
 
 let sequence = 0;
 const nextKey = () => `v${Date.now().toString(36)}${(sequence += 1)}`;
-const round3 = (n) => Math.round(n * 1000) / 1000;
 const PHRASE_RX = FILLER_PHRASES.slice().sort((a, b) => b.length - a.length)
   .map((p) => new RegExp(`(?<![\\p{L}\\p{M}])${p}(?![\\p{L}\\p{M}])`, 'giu'));
 
 // ---- 1. text -> chunks -> tokens -----------------------------------------------------------------------------------
 export function preprocess(text) {
   let s = normalizeDigits(String(text || '')).normalize('NFC').toLowerCase();
+  s = s.replace(/(?<!\d)\/|\/(?!\d)/g, ' per '); // "38/kg", "₹/kg" (but not the fraction 1/2)
   s = s.replace(/₹/g, ' ₹ ').replace(/(^|[\s\d])(?:रु|रू)\.?(?=\s|$)/gu, '$1 रुपये ').replace(/\brs\.?(?=\s|\d|$)/g, ' rupees ');
   s = s.replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d{3})(?!\d)/g, '$1$2'); // 1,500 -> 1500
   s = s.replace(/(\d)([^\d\s.,।;|])/gu, '$1 $2').replace(/([^\d\s.,।;|])(\d)/gu, '$1 $2');
@@ -31,7 +34,7 @@ export function preprocess(text) {
 const ROMAN_DHAI = new Set(['dhai']);
 
 export function tokenize(chunk) {
-  const words = chunk.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{M}\p{N}₹@]+|[^\p{L}\p{M}\p{N}₹]+$/gu, '')).filter(Boolean);
+  const words = chunk.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{M}\p{N}₹@]+|[^\p{L}\p{M}\p{N}₹@]+$/gu, '')).filter(Boolean);
   const tokens = [];
   for (let i = 0; i < words.length;) {
     const word = words[i];
@@ -52,6 +55,7 @@ export function tokenize(chunk) {
     else if (DELETE_WORDS.has(word)) tokens.push({ t: 'DEL' });
     else if (EDIT_WORDS.has(word)) tokens.push({ t: 'EDIT' });
     else if (RATE_WORDS.has(word)) tokens.push({ t: 'RATEW' });
+    else if (EACH_WORDS.has(word)) tokens.push({ t: 'EACHW' });
     else if (PRICE_WORDS.has(word)) tokens.push({ t: 'PRICEW' });
     else if (FILLER_WORDS.has(word)) continue;
     else tokens.push({ t: 'WORD', raw: word });
@@ -61,6 +65,26 @@ export function tokenize(chunk) {
 
 // ---- 2. tokens -> spoken items ---------------------------------------------------------------------------------------
 const blank = () => ({ nameTokens: [], qty: null, unit: null, price: null, priceKind: null, priceUnit: null, bareQty: false, barePrice: false, pendingPrice: false });
+
+/**
+ * Does a price that was just read turn out to be a per-unit rate? Looks at the tokens from `k`:
+ *   "per kg", "/kg", "per ek kg", "each"   (a clear marker, always a rate)
+ *   "₹ kg", "₹ ek kg"                      (only after a currency word; "ek kg" also needs a quantity already,
+ *                                           and must not be the start of the next product: "40 rs 1 kg sugar")
+ * Returns { end, unit } (index of the last token used; unit null = "the line's own unit"), or null.
+ */
+function rateSuffix(tokens, k, { afterCurrency = false, hasQty = false } = {}) {
+  const first = tokens[k];
+  if (first?.t === 'EACHW') return { end: k, unit: null };
+  let j = k;
+  const hasMarker = first?.t === 'RATEW';
+  if (hasMarker) j += 1;
+  const one = tokens[j]?.t === 'NUM' && tokens[j].v === 1 && tokens[j + 1]?.t === 'UNIT';
+  if (one && (hasMarker || (afterCurrency && hasQty && tokens[j + 2]?.t !== 'WORD'))) return { end: j + 1, unit: tokens[j + 1].code };
+  if (tokens[j]?.t === 'UNIT' && (hasMarker || afterCurrency)) return { end: j, unit: tokens[j].code };
+  if (hasMarker && afterCurrency) return { end: k, unit: null }; // "₹40 per" with the unit left out
+  return null;
+}
 
 export function parseChunk(tokens) {
   const items = [];
@@ -84,13 +108,17 @@ export function parseChunk(tokens) {
       } else if (next?.t === 'CUR') { // "445 रुपये" (optionally "... किलो" = per-unit rate)
         if (cur.price != null) flush();
         cur.price = tk.v; cur.priceKind = pendingRate ? 'rate' : 'amount'; pendingRate = false; i += 1;
-        let k = i + 1;
-        if (tokens[k]?.t === 'RATEW') k += 1;
-        if (tokens[k]?.t === 'UNIT') { cur.priceKind = 'rate'; cur.priceUnit = tokens[k].code; i = k; }
-        else if (k > i + 1) { cur.priceKind = 'rate'; i = k - 1; }
-      } else if (cur.pendingPrice || pendingRate) { // "₹ 445", "rate 40"
+        const rate = rateSuffix(tokens, i + 1, { afterCurrency: true, hasQty: cur.qty != null });
+        if (rate) { cur.priceKind = 'rate'; cur.priceUnit = rate.unit; i = rate.end; }
+      } else if (cur.pendingPrice || pendingRate) { // "₹ 445", "₹38 per kg", "rate 40", "@ 38/kg"
         if (cur.price != null) flush();
         cur.price = tk.v; cur.priceKind = pendingRate ? 'rate' : 'amount'; cur.pendingPrice = false; pendingRate = false;
+        const rate = rateSuffix(tokens, i + 1, { hasQty: cur.qty != null });
+        if (rate) { cur.priceKind = 'rate'; cur.priceUnit = rate.unit; i = rate.end; }
+      } else if (cur.qty != null && rateSuffix(tokens, i + 1)) { // "38 per kg", "35 each": no ₹ said
+        if (cur.price != null) flush();
+        const rate = rateSuffix(tokens, i + 1);
+        cur.price = tk.v; cur.priceKind = 'rate'; cur.priceUnit = rate.unit; i = rate.end;
       } else if (cur.qty == null) { cur.qty = tk.v; cur.bareQty = true; } // a number with no unit: needs confirming
       else if (cur.price == null) { cur.price = tk.v; cur.priceKind = 'amount'; cur.barePrice = true; }
       else { flush(); cur.qty = tk.v; cur.bareQty = true; }
@@ -154,15 +182,6 @@ export function parseVoiceText(text) {
 // ---- 3. spoken items -> order lines ----------------------------------------------------------------------------------
 const labelOf = (code) => UNIT_LABELS[code] || code;
 
-/** Convert qty between two units of the same kind (Gm->Kg, ML->L, Piece->Dozen). Returns null when not convertible. */
-export function convertQuantity(qty, from, to) {
-  if (from === to) return qty;
-  const a = UNIT_DIMENSIONS[from];
-  const b = UNIT_DIMENSIONS[to];
-  if (!a || !b || a.dim !== b.dim) return null;
-  return round3((qty * a.factor) / b.factor);
-}
-
 /** Problems that BLOCK saving (must be fixed by editing). Recomputed whenever the line changes. */
 export function problemsOf(line, ctx = {}) {
   const problems = [];
@@ -172,7 +191,8 @@ export function problemsOf(line, ctx = {}) {
     if (!DECIMAL_UNITS.has(line.product.unit) && !Number.isInteger(line.quantity)) problems.push({ code: 'whole_units', message: `${line.product.name} is sold in whole ${labelOf(line.product.unit)}s only.` });
     if (!ctx.allowNegativeStock && line.product.stock < line.quantity) problems.push({ code: 'low_stock', message: `Only ${line.product.stock} ${labelOf(line.product.unit)} in stock.` });
   }
-  if (line.product && line.amountPaise === 0) problems.push({ code: 'zero_price', message: 'Price is ₹0. Enter the amount.' });
+  if (line.rateConflict) problems.push({ code: 'rate_unit_mismatch', message: line.rateConflict });
+  else if (line.product && line.amountPaise === 0) problems.push({ code: 'zero_price', message: 'Price is ₹0. Enter the amount.' });
   return problems;
 }
 
@@ -200,7 +220,7 @@ export function withProduct(line, product) {
   const keepSpoken = line.priceSource === 'spoken' && quantity;
   const amountPaise = keepSpoken ? line.amountPaise : Math.round(product.sellingPricePaise * (quantity || 0));
   return {
-    ...line, product, productId: product._id, name: product.name, unit: product.unit, amountPaise,
+    ...line, product, productId: product._id, name: product.name, unit: product.unit, amountPaise, rateConflict: undefined,
     unitPricePaise: quantity ? amountPaise / quantity : product.sellingPricePaise,
     priceSource: keepSpoken ? 'spoken' : 'catalogue',
     notes: line.notes.filter((n) => !['ambiguous_product', 'low_confidence'].includes(n.code)), acknowledged: true,
@@ -235,14 +255,22 @@ function resolveItem(item, index, text) {
   }
 
   let amountPaise;
+  let rate = null;
+  let rateConflict = null;
   let priceSource = 'catalogue';
   if (item.price != null) {
     priceSource = 'spoken';
     if (item.priceKind === 'rate' && spokenQty != null) {
       const rateUnit = item.priceUnit || item.unit || product?.unit;
-      const inRateUnit = item.unit && rateUnit ? convertQuantity(spokenQty, item.unit, rateUnit) : spokenQty;
-      amountPaise = Math.round(item.price * 100 * (inRateUnit ?? spokenQty));
-      info.push(`₹${item.price} per ${labelOf(rateUnit)}`);
+      const total = rateTotalPaise(spokenQty, item.unit, item.price, rateUnit);
+      rate = { price: item.price, unit: rateUnit };
+      if (total == null) { // 4 kg at "₹38 per litre": never guess a total
+        amountPaise = 0;
+        rateConflict = `You gave ₹${item.price} per ${labelOf(rateUnit)} but the quantity is in ${labelOf(item.unit)}. Enter the amount yourself.`;
+      } else {
+        amountPaise = total;
+        info.push(`₹${item.price} per ${labelOf(rateUnit)}`);
+      }
     } else {
       amountPaise = Math.round(item.price * 100);
       if (item.barePrice) notes.push({ code: 'bare_price', message: `₹${item.price} was taken as the price for this line (no “rupees” said).` });
@@ -254,6 +282,8 @@ function resolveItem(item, index, text) {
 
   const line = makeLine({ product, quantity: quantity > 0 ? quantity : null, amountPaise, priceSource, spokenName: item.name, notes, info, voice: true, raw: text, alternatives: match.alternatives.map((a) => a.product) });
   if (!product && !quantity && amountPaise == null) line.amountPaise = 0;
+  if (rate) line.rate = rate;
+  if (rateConflict) line.rateConflict = rateConflict;
   return line;
 }
 

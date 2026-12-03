@@ -24,7 +24,7 @@ export default function BillLine({ line, products, ctx, allowOverride, canCreate
   const setQuantity = (quantity) => onChange({ ...withQuantity(line, quantity ?? 0), quantity: quantity ?? 0 });
   const setAmount = (rupees) => {
     const amountPaise = toPaise(rupees ?? 0);
-    onChange({ ...line, amountPaise, unitPricePaise: line.quantity ? amountPaise / line.quantity : amountPaise, priceSource: 'spoken' });
+    onChange({ ...line, amountPaise, unitPricePaise: line.quantity ? amountPaise / line.quantity : amountPaise, priceSource: 'spoken', rateConflict: undefined });
   };
 
   const tone = blocked ? 'border-danger/40 bg-danger-soft/40' : needsConfirm ? 'border-warning/50 bg-warning-soft/50' : 'border-slate-100 bg-white';
@@ -75,7 +75,7 @@ export default function BillLine({ line, products, ctx, allowOverride, canCreate
           </div>
           <div>
             <label className="label !mb-1">Amount (₹){line.priceSource === 'spoken' ? ' · custom' : ''}</label>
-            <NumberInput value={line.amountPaise ? toRupees(line.amountPaise) : line.amountPaise === 0 ? 0 : null} onValue={setAmount} readOnly={!allowOverride} aria-label={`Amount for ${line.product.name}`} />
+            <NumberInput value={line.amountPaise ? toRupees(line.amountPaise) : line.amountPaise === 0 ? 0 : null} onValue={setAmount} readOnly={!allowOverride} aria-label={`Amount for ${line.product.name}`} aria-invalid={Boolean(line.rateConflict)} className={line.rateConflict ? 'ring-2 ring-danger' : undefined} />
           </div>
           <p className="pb-3 text-right text-xs text-muted">{line.quantity > 0 ? `${inr(Math.round(line.amountPaise / line.quantity))}/${UNIT_LABELS[unit]}` : ''}</p>
         </div>

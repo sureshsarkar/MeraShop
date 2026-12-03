@@ -27,8 +27,10 @@ export const UNIT_LABELS = { kg: 'Kg', gm: 'Gm', l: 'L', ml: 'ML', piece: 'Piece
 export const DECIMAL_UNITS = new Set(['kg', 'gm', 'l', 'ml', 'dozen', 'meter']);
 
 // ---- currency / price words -------------------------------------------------------------------------------------
-export const CURRENCY_WORDS = new Set('रुपये रुपया रुपए रुपैया रुपैये रुपयों रूपये रूपए रूपया रु रू rupees rupee rupaye rupaya rupya rupiya rs inr ₹'.split(' '));
+export const CURRENCY_WORDS = new Set('रुपये रुपया रुपए रुपैया रुपैये रुपयों रूपये रूपए रूपया रु रू rupees rupee rupaye rupaya rupya rupiya rupay rupai rupaiya rupye rs inr ₹'.split(' '));
 export const RATE_WORDS = new Set('प्रति हर per भाव रेट rate at @ bhav'.split(' '));
+// "3 pcs 35 ₹ each": said after a price, it makes the price per single unit.
+export const EACH_WORDS = new Set('each प्रत्येक हरएक'.split(' '));
 export const PRICE_WORDS = new Set('दाम कीमत price cost dam keemat'.split(' '));
 
 // ---- commands ------------------------------------------------------------------------------------------------------

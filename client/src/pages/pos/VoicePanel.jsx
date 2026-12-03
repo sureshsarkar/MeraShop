@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Keyboard, ListPlus, Mic, Square, Volume2 } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
 import { listenInBrowser, listenWithServer, speechErrorMessage, speechSupport } from '../../lib/speech.js';
 import { errorMessage } from '../../lib/api.js';
+import { describeOrderLine } from '../../lib/voice/index.js';
 
 const LANGS = [
   { value: 'hi-IN', label: 'हिन्दी / Hinglish' },
@@ -75,6 +76,7 @@ export default function VoicePanel({ lang, onLang, serverSpeech, onSubmit, messa
   };
 
   const shown = `${text}${interim ? `${text ? ' ' : ''}${interim}` : ''}`;
+  const preview = useMemo(() => describeOrderLine(shown), [shown]);
 
   return (
     <section className="card overflow-hidden" aria-label="Voice order">
@@ -124,6 +126,15 @@ export default function VoicePanel({ lang, onLang, serverSpeech, onSubmit, messa
           {!shown && (
             <p className="mt-1.5 text-xs text-muted">Example: <button type="button" className="font-medium text-brand-600 underline-offset-2 hover:underline" onClick={() => setText(EXAMPLES[0])}>{EXAMPLES[0]}</button></p>
           )}
+          {preview?.length > 0 && (
+            <ul className="mt-2 space-y-1 rounded-xl bg-brand-50 px-3 py-2 text-xs" aria-label="Preview of what will be added" aria-live="polite">
+              {preview.map((row, i) => (
+                <li key={i} className={row.error ? 'text-danger' : 'font-medium text-brand-700'}>
+                  {row.text}{row.error ? ` — ${row.error}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <Button icon={ListPlus} onClick={submit} disabled={!shown.trim()} loading={busy} className="w-full">Add to bill</Button>
@@ -143,7 +154,7 @@ export default function VoicePanel({ lang, onLang, serverSpeech, onSubmit, messa
         <details className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
           <summary className="cursor-pointer font-semibold">Voice tips</summary>
           <ul className="mt-2 list-disc space-y-1 pl-4">
-            <li>Say the price after the item: “आटा 5 किलो 445 रुपये”. A price alone is the line total; say “89 रुपये किलो” or “rate 89” for a per-kilo rate.</li>
+            <li>Say the price after the item: “आटा 5 किलो 445 रुपये”. A price alone is the line total; say or type “89 रुपये किलो”, “rate 89”, “Atta 4 kg 38 ₹ per kg” or “35 ₹ each” for a per-unit rate and the total is worked out for you.</li>
             <li>Change the bill by voice: “आलू हटाओ”, “remove sugar”, “आटा 3 किलो करो”.</li>
             <li>If an item is not found or matches two products, pick the right one on the bill.</li>
           </ul>
