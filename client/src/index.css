@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-app font-sans text-ink antialiased; }
+  h1, h2, h3 { @apply tracking-tight; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-500/60 ring-offset-1; }
+  ::selection { @apply bg-brand-100; }
+  input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type='number'] { -moz-appearance: textfield; }
+}
+
+@layer components {
+  /* ---- buttons: large touch targets for shopkeepers ---- */
+  .btn { @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-sm { @apply min-h-[34px] rounded-lg px-3 text-xs; }
+  .btn-lg { @apply min-h-[52px] px-6 text-base; }
+  .btn-primary { @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700; }
+  .btn-secondary { @apply border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100; }
+  .btn-outline { @apply border border-slate-200 bg-white text-ink hover:bg-slate-50; }
+  .btn-ghost { @apply text-ink hover:bg-slate-100; }
+  .btn-danger { @apply bg-danger text-white hover:bg-red-700; }
+  .btn-success { @apply bg-success text-white hover:bg-emerald-700; }
+  .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-slate-100 hover:text-ink; }
+
+  /* ---- form controls ---- */
+  .label { @apply mb-1.5 block text-xs font-semibold text-ink; }
+  .input { @apply min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-ink placeholder:text-muted/70 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50 disabled:text-muted; }
+  textarea.input { @apply min-h-[88px] py-2.5; }
+  .input-error { @apply border-danger focus:border-danger focus:ring-danger/20; }
+  .field-error { @apply mt-1 text-xs text-danger; }
+
+  /* ---- surfaces ---- */
+  .card { @apply rounded-2xl border border-slate-100 bg-white shadow-card; }
+  .card-pad { @apply p-4 sm:p-5; }
+
+  /* ---- badges ---- */
+  .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold; }
+  .badge-success { @apply bg-success-soft text-emerald-800; }
+  .badge-warning { @apply bg-warning-soft text-amber-800; }
+  .badge-danger { @apply bg-danger-soft text-red-800; }
+  .badge-neutral { @apply bg-slate-100 text-slate-700; }
+  .badge-brand { @apply bg-brand-100 text-brand-700; }
+
+  /* ---- tables ---- */
+  .table-wrap { @apply overflow-x-auto; }
+  .tbl { @apply w-full text-left text-sm; }
+  .tbl thead th { @apply whitespace-nowrap border-b border-slate-100 bg-slate-50/70 px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted; }
+  .tbl tbody td { @apply border-b border-slate-50 px-4 py-3 align-middle; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+  .tbl tbody tr.row-click { @apply cursor-pointer transition hover:bg-brand-50/50; }
+
+  .nav-link { @apply flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 transition hover:bg-brand-50 hover:text-brand-700; }
+  .nav-link-active { @apply bg-brand-600 text-white shadow-sm hover:bg-brand-600 hover:text-white; }
+
+  .skeleton { @apply animate-pulse rounded-lg bg-slate-200/70; }
+}
+
+/* ---- printing: only the invoice is printed ---- */
+#print-root { display: none; }
+@media print {
+  body { background: #fff !important; }
+  body > #root { display: none !important; }
+  #print-root { display: block !important; }
+  .no-print { display: none !important; }
+}
