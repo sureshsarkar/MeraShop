@@ -192,3 +192,23 @@ test('orphan pieces split by commas are stitched back together', () => {
   assert.equal(lines.length, 2);
   assert.equal(lines[0].amountPaise, 44500);
 });
+
+test('a name of several words stays one product when the quantity comes first', () => {
+  const dal = [product('d1', 'Arhar Dal', 'kg', 14500, 50, ['अरहर दाल']), product('d2', 'Chana Dal', 'kg', 9600, 50, ['चना दाल']), ...catalogue];
+  for (const text of ['2 kg arhar dal', 'दो किलो अरहर दाल', 'arhar dal 2 kg']) {
+    const items = parseVoiceText(text).items;
+    assert.equal(items.length, 1, text);
+    assert.equal(items[0].qty, 2, text);
+  }
+  const lines = buildLines('2 किलो चना दाल 190 रुपये, 1 पैकेट टाटा नमक', dal).lines;
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].product._id, 'd2');
+  assert.equal(lines[0].amountPaise, 19000);
+});
+
+test('Roman "dhai" is a product (dahi) unless a unit follows it', () => {
+  assert.equal(parseVoiceText('dhai 1 kg 60 rupees').items.length, 1);
+  assert.equal(parseVoiceText('dhai 1 kg 60 rupees').items[0].name, 'dhai');
+  assert.equal(parseVoiceText('dhai kilo aata').items[0].qty, 2.5);
+  assert.equal(parseVoiceText('ढाई किलो आटा').items[0].qty, 2.5);
+});

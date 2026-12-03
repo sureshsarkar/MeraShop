@@ -95,7 +95,8 @@ const customers = await Customer.create(CUSTOMERS.map(([name, phone]) => ({ shop
 
 // ~70 orders spread over the last 30 days, mostly cash/UPI, some on credit.
 let created = 0;
-for (let day = 29; day >= 0; day -= 1) {
+const DAYS = Math.min(30, Math.max(1, Number(process.env.SEED_DAYS) || 30)); // SEED_DAYS=7 makes a quick, smaller demo
+for (let day = DAYS - 1; day >= 0; day -= 1) {
   const perDay = 1 + Math.floor(rand() * 4) + (day % 7 === 0 ? 2 : 0);
   for (let n = 0; n < perDay; n += 1) {
     const when = new Date(Date.now() - day * 86400000 - Math.floor(rand() * 10) * 3600000);

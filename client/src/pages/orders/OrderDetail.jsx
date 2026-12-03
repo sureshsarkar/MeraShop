@@ -111,7 +111,7 @@ export default function OrderDetail() {
             {order.returns.map((r) => (
               <li key={r._id} className="px-4 py-3 text-sm sm:px-5">
                 <div className="flex items-center justify-between"><b>{r.returnNumber}</b><span>{dateTimeText(r.createdAt)}</span></div>
-                <p className="text-muted">Value {inr(r.totalPaise)} · refunded {inr(r.refundedPaise)}{r.reason ? ` · ${r.reason}` : ''}</p>
+                <p className="text-muted">Value {inr(r.refundPaise)}{r.reducedDuePaise > 0 ? ` · cancelled from balance due ${inr(r.reducedDuePaise)}` : ''}{r.cashRefundPaise > 0 ? ` · refunded ${inr(r.cashRefundPaise)}` : ''}{r.reason ? ` · ${r.reason}` : ''}</p>
               </li>
             ))}
           </ul>

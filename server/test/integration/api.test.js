@@ -268,6 +268,18 @@ describe('MeraShop API (real MongoDB)', { skip: uri ? false : 'No MongoDB config
     assert.equal((await cashier('GET', '/dashboard')).status, 403);
     assert.equal((await cashier('POST', `/orders/${ids.voiceOrder}/cancel`, {})).status, 403);
 
+    // The cost price reveals the shop's margin: cashiers can sell the product but never receive it.
+    const forCashier = await cashier('GET', `/products/${ids.atta}`);
+    assert.equal(forCashier.status, 200);
+    assert.ok(forCashier.data.sellingPricePaise > 0);
+    assert.equal('purchasePricePaise' in forCashier.data, false);
+    for (const path of ['/products?all=true', '/products?limit=5']) {
+      const list = await cashier('GET', path);
+      assert.ok(list.data.length > 0);
+      assert.ok(list.data.every((p) => !('purchasePricePaise' in p)), path);
+    }
+    assert.equal(typeof (await owner('GET', `/products/${ids.atta}`)).data.purchasePricePaise, 'number');
+
     // Switching a user off locks them out immediately.
     await owner('PATCH', `/staff/${created.data._id}`, { active: false });
     assert.equal((await cashier('GET', '/orders')).status, 401);

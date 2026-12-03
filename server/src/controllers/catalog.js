@@ -114,17 +114,25 @@ function productFilter(shop, q) {
   return filter;
 }
 
+/** Purchase (cost) prices reveal the shop's margin, so staff who only bill customers do not receive them. */
+const COST_VISIBLE_TO = ['manage_products', 'manage_purchases', 'manage_inventory', 'view_reports'];
+const withoutCost = (req, product) => {
+  const plain = typeof product.toJSON === 'function' ? product.toJSON() : { ...product };
+  if (!COST_VISIBLE_TO.some((p) => req.permissions.includes(p))) delete plain.purchasePricePaise;
+  return plain;
+};
+
 export const listProducts = asyncHandler(async (req, res) => {
   const filter = productFilter(req.user.shop, req.query);
   // `all=true` is used by the billing screen, which keeps the active catalogue in memory for instant search.
   if (req.query.all) {
     const products = await Product.find({ ...filter, status: 'active' }).sort({ name: 1 }).limit(5000);
-    return ok(res, products);
+    return ok(res, products.map((p) => withoutCost(req, p)));
   }
   const page = parsePagination(req.query);
   const sort = parseSort(req.query.sort, ['name', 'sellingPricePaise', 'purchasePricePaise', 'stockMilli', 'createdAt', 'categoryName'], { name: 1, _id: 1 });
   const [rows, total] = await Promise.all([Product.find(filter).sort(sort).skip(page.skip).limit(page.limit), Product.countDocuments(filter)]);
-  ok(res, rows, pageMeta(page, total));
+  ok(res, rows.map((p) => withoutCost(req, p)), pageMeta(page, total));
 });
 
 export const lookupProduct = asyncHandler(async (req, res) => {
@@ -132,7 +140,7 @@ export const lookupProduct = asyncHandler(async (req, res) => {
   if (!code) throw badRequest('Enter a barcode or SKU.');
   const product = await Product.findOne({ shop: req.user.shop, isDeleted: false, status: 'active', $or: [{ barcode: code }, { sku: code }] });
   if (!product) throw notFound('Product');
-  ok(res, product);
+  ok(res, withoutCost(req, product));
 });
 
 export const getProduct = asyncHandler(async (req, res) => {
@@ -146,7 +154,7 @@ export const getProduct = asyncHandler(async (req, res) => {
       { $group: { _id: null, qtyMilli: { $sum: { $subtract: ['$quantityMilli', '$returnedQtyMilli'] } }, revenuePaise: { $sum: '$totalPaise' } } },
     ]),
   ]);
-  ok(res, { ...product.toJSON(), history, last30Days: { quantity: (sold[0]?.qtyMilli || 0) / 1000, revenuePaise: sold[0]?.revenuePaise || 0 } });
+  ok(res, { ...withoutCost(req, product), history, last30Days: { quantity: (sold[0]?.qtyMilli || 0) / 1000, revenuePaise: sold[0]?.revenuePaise || 0 } });
 });
 
 export const createProduct = asyncHandler(async (req, res) => {

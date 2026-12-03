@@ -62,7 +62,7 @@ export default function Products() {
       ),
     },
     { key: 'sellingPricePaise', header: 'Price', align: 'right', render: (p) => `${inr(p.sellingPricePaise)} / ${UNIT_LABELS[p.unit]}` },
-    { key: 'purchasePricePaise', header: 'Cost', align: 'right', render: (p) => inr(p.purchasePricePaise) },
+    { key: 'purchasePricePaise', header: 'Cost', align: 'right', render: (p) => (p.purchasePricePaise == null ? '—' : inr(p.purchasePricePaise)) },
     { key: 'stock', header: 'Stock', render: (p) => <StockBadge product={p} /> },
     { key: 'status', header: 'Status', render: (p) => <Badge tone={p.status === 'active' ? 'success' : 'neutral'}>{p.status === 'active' ? 'Active' : 'Inactive'}</Badge> },
     ...(canEdit ? [{

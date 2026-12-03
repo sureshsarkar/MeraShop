@@ -16,6 +16,9 @@ export default function BillLine({ line, products, ctx, allowOverride, canCreate
   const blocked = problems.length > 0;
   const needsConfirm = !blocked && line.notes?.length > 0 && !line.acknowledged;
 
+  // The matched product is usually in `alternatives` too; only other products are worth suggesting.
+  const others = (line.alternatives || []).filter((p) => p._id !== line.product?._id).slice(0, 4);
+
   const choose = (option) => { if (option) onChange(withProduct(line, option.product)); };
 
   const setQuantity = (quantity) => onChange({ ...withQuantity(line, quantity ?? 0), quantity: quantity ?? 0 });
@@ -43,12 +46,12 @@ export default function BillLine({ line, products, ctx, allowOverride, canCreate
         <button type="button" onClick={onRemove} className="icon-btn -mr-1 -mt-1 h-9 w-9 text-muted hover:text-danger" aria-label={`Remove ${line.name || 'line'}`}><Trash2 className="h-4 w-4" /></button>
       </div>
 
-      {(!line.product || line.alternatives?.length > 0) && (
+      {(!line.product || others.length > 0) && (
         <div className="mt-2 space-y-2">
-          {line.alternatives?.length > 0 && (
+          {others.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs text-muted">Did you mean:</span>
-              {line.alternatives.filter((p) => p._id !== line.product?._id).slice(0, 4).map((p) => (
+              {others.map((p) => (
                 <button key={p._id} type="button" onClick={() => onChange(withProduct(line, p))} className="rounded-full border border-brand-200 bg-white px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50">{p.name}</button>
               ))}
             </div>

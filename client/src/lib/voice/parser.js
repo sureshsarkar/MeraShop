@@ -1,6 +1,6 @@
 import {
   CONJUNCTIONS, CURRENCY_WORDS, DECIMAL_UNITS, DELETE_WORDS, EDIT_WORDS, FILLER_PHRASES, FILLER_WORDS, PRICE_WORDS,
-  QUARTER_KG_WORDS, RATE_WORDS, UNIT_DIMENSIONS, UNIT_LABELS, UNIT_WORDS,
+  MULTIPLIERS, QUARTER_KG_WORDS, RATE_WORDS, UNIT_DIMENSIONS, UNIT_LABELS, UNIT_WORDS,
 } from './lexicon.js';
 import { normalizeDigits, readNumber } from './numbers.js';
 import { buildIndex, matchName } from './matcher.js';
@@ -27,12 +27,18 @@ export function preprocess(text) {
   return s.split('|').map((c) => c.trim()).filter(Boolean);
 }
 
+// Typed in Roman letters, "dhai" is just as often dahi (curd) as it is ढाई (2.5).
+const ROMAN_DHAI = new Set(['dhai']);
+
 export function tokenize(chunk) {
   const words = chunk.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{M}\p{N}₹@]+|[^\p{L}\p{M}\p{N}₹]+$/gu, '')).filter(Boolean);
   const tokens = [];
   for (let i = 0; i < words.length;) {
     const word = words[i];
-    const number = readNumber(words, i);
+    // So it only counts as a number when a unit, multiplier or currency word follows ("dhai kilo", "dhai sau").
+    const after = words[i + 1];
+    const maybeCurd = ROMAN_DHAI.has(word) && !(UNIT_WORDS.has(after) || MULTIPLIERS.has(after) || CURRENCY_WORDS.has(after) || QUARTER_KG_WORDS.has(after));
+    const number = maybeCurd ? null : readNumber(words, i);
     if (number) { tokens.push({ t: 'NUM', v: number.value }); i = number.next; continue; }
     i += 1;
     if (QUARTER_KG_WORDS.has(word)) {
@@ -67,7 +73,9 @@ export function parseChunk(tokens) {
     const tk = tokens[i];
     const next = tokens[i + 1];
     if (tk.t === 'WORD') {
-      if (cur.nameTokens.length && (cur.qty != null || cur.price != null)) flush(); // a new product starts here
+      // A new product starts here, unless this word continues a name we are already reading:
+      // "2 किलो अरहर दाल" has the quantity first, and "दाल" belongs to "अरहर".
+      if (cur.nameTokens.length && (cur.qty != null || cur.price != null) && tokens[i - 1]?.t !== 'WORD') flush();
       cur.nameTokens.push(tk.raw);
     } else if (tk.t === 'NUM') {
       if (next?.t === 'UNIT') { // "5 किलो"

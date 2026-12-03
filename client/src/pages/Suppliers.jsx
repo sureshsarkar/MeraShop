@@ -71,7 +71,7 @@ export default function Suppliers() {
   };
 
   const columns = [
-    { key: 'name', header: 'Supplier', render: (s) => <span><b className="block">{s.name}</b><span className="text-xs text-muted">{s.business?.contactPerson || s.phone || ''}</span></span> },
+    { key: 'name', header: 'Supplier', render: (s) => <span><b className="block">{s.name}</b>{s.business?.contactPerson && <span className="text-xs text-muted">{s.business.contactPerson}</span>}</span> },
     { key: 'phone', header: 'Phone', render: (s) => s.phone || '—' },
     { key: 'balancePaise', header: 'You owe', align: 'right', render: (s) => (s.balancePaise > 0 ? <b className="text-danger">{inr(s.balancePaise)}</b> : <span className="text-muted">—</span>) },
     { key: 'createdAt', header: 'Added', render: (s) => dateText(s.createdAt) },
